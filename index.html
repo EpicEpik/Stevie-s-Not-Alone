@@ -4,7 +4,16 @@
 <meta charset="UTF-8">
 <title>Stevie's Not Alone</title>
 <style>
-*{box-sizing:border-box;margin:0;padding:0}body{overflow:hidden;background:#000;font-family:sans-serif;color:#fff;user-select:none}#overlay{position:absolute;inset:0;background:rgba(5,5,8,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;z-index:10;padding:20px;cursor:pointer}h1{color:#e62e2e;font-size:3rem;letter-spacing:3px;margin-bottom:12px}p{color:#ccc;font-size:1.05rem;max-width:540px;line-height:1.6;margin-bottom:20px}#hud{position:absolute;top:20px;left:20px;line-height:1.6;pointer-events:none}#crosshair{position:absolute;top:50%;left:50%;width:6px;height:6px;background:rgba(255,255,255,.6);border-radius:50%;transform:translate(-50%,-50%);pointer-events:none}#prompt{position:absolute;top:55%;left:50%;transform:translateX(-50%);font-weight:bold;color:#ffd166;pointer-events:none}#statusMsg{position:absolute;bottom:30px;left:50%;transform:translateX(-50%);font-size:1.1rem;color:#ff6b6b;pointer-events:none;text-align:center}
+*{box-sizing:border-box;margin:0;padding:0}
+body{overflow:hidden;background:#000;font-family:sans-serif;color:#fff;user-select:none}
+canvas{display:block;width:100vw;height:100vh}
+#overlay{position:fixed;inset:0;background:rgba(5,5,8,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;z-index:10;padding:24px;cursor:pointer}
+h1{color:#e62e2e;font-size:3rem;letter-spacing:3px;margin-bottom:16px}
+p{color:#ccc;font-size:1.05rem;max-width:540px;line-height:1.6;margin-bottom:14px;white-space:pre-line}
+#hud{position:fixed;top:20px;left:20px;line-height:1.6;pointer-events:none;z-index:5;text-shadow:0 2px 4px #000}
+#crosshair{position:fixed;top:50%;left:50%;width:6px;height:6px;background:rgba(255,255,255,.7);border-radius:50%;transform:translate(-50%,-50%);pointer-events:none;z-index:5}
+#prompt{position:fixed;top:56%;left:50%;transform:translateX(-50%);font-weight:bold;color:#ffd166;pointer-events:none;z-index:5;text-shadow:0 2px 4px #000}
+#statusMsg{position:fixed;bottom:30px;left:50%;transform:translateX(-50%);font-size:1.1rem;color:#ff6b6b;pointer-events:none;text-align:center;z-index:5;text-shadow:0 2px 4px #000}
 </style>
 </head>
 <body>
@@ -12,63 +21,263 @@
 <div id="crosshair"></div><div id="prompt"></div><div id="statusMsg"></div>
 <div id="overlay">
 <h1 id="title">STEVIE'S NOT ALONE</h1>
-<p id="instructions">The power just went out in your house.<br>Start all <strong>4 generators</strong>. Check the <strong>kitchen fridge</strong> for the basement key—and anything to defend yourself.<br><br><em>Something is in the house with you. Keep your eyes on it—it cannot move while you are looking at it.</em><br><br><strong>WASD</strong> Move &bull; <strong>Mouse</strong> Look &bull; <strong>E</strong> Interact &bull; <strong>Click</strong> Swing Bottle &bull; <strong>F</strong> Flashlight<br><br><span style="color:#e62e2e;font-weight:bold">[ CLICK ANYWHERE TO PLAY ]</span></p>
+<p id="instructions">The power just went out in your house.
+Start all 4 generators. Check the kitchen fridge for the basement key—and anything to defend yourself.
+
+Something is in the house with you. Keep your eyes on it—it cannot move while you are looking at it.
+
+WASD Move  |  Mouse Look  |  E Interact  |  Click Swing Bottle  |  F Flashlight
+
+[ CLICK ANYWHERE TO PLAY ]</p>
 </div>
-<script src="https://cloudflare.com"></script>
+<canvas id="c"></canvas>
 <script>
-const scene=new THREE.Scene();scene.fog=new THREE.FogExp2(0x050508,.11);
-const camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.1,100);camera.rotation.order='YXZ';
-const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setSize(innerWidth,innerHeight);document.body.appendChild(renderer.domElement);
-const ambientLight=new THREE.AmbientLight(0x1a1a24,.35);scene.add(ambientLight);
-const flashlight=new THREE.SpotLight(0xfff4e0,2.6,22,Math.PI/5,.45,1);flashlight.target.position.set(0,0,-1);camera.add(flashlight,flashlight.target);
-const heldBottle=new THREE.Group();
-const bMat=new THREE.MeshStandardMaterial({color:0x3b2314,roughness:.2,transparent:true,opacity:.85});
-const bBody=new THREE.Mesh(new THREE.CylinderGeometry(.045,.045,.18,12),bMat);
-const bNeck=new THREE.Mesh(new THREE.CylinderGeometry(.018,.04,.1,12),bMat);bNeck.position.y=.13;
-heldBottle.add(bBody,bNeck);heldBottle.position.set(.32,-.28,-.5);heldBottle.rotation.set(.2,0,.15);heldBottle.visible=false;camera.add(heldBottle);scene.add(camera);
-const layout=["#############","#...#...#...#","#...#...#...#","#.###.###...#","#.......#...#","#...#.......#","#.###.#####D#","#...#.....#.#","#...#.....#.#","#.........#.#","#...#.....#.#","#############"];
-const tile=3.5,walls=[];let doorMesh=null;
-const floor=new THREE.Mesh(new THREE.PlaneGeometry(80,80),new THREE.MeshStandardMaterial({color:0x261c15,roughness:.9}));floor.rotation.x=-Math.PI/2;scene.add(floor);
-const ceiling=new THREE.Mesh(new THREE.PlaneGeometry(80,80),new THREE.MeshStandardMaterial({color:0x1c1c1c}));ceiling.rotation.x=Math.PI/2;ceiling.position.y=3.6;scene.add(ceiling);
-const wallGeo=new THREE.BoxGeometry(tile,3.6,tile),wallMat=new THREE.MeshStandardMaterial({color:0x3b3834,roughness:.85}),doorMat=new THREE.MeshStandardMaterial({color:0x5c2c16,roughness:.7});
-for(let z=0;z<layout.length;z++)for(let x=0;x<layout[z].length;x++){const c=layout[z][x];if(c==='#'){const w=new THREE.Mesh(wallGeo,wallMat);w.position.set(x*tile,1.8,z*tile);scene.add(w);walls.push(w)}else if(c==='D'){doorMesh=new THREE.Mesh(wallGeo,doorMat);doorMesh.position.set(x*tile,1.8,z*tile);scene.add(doorMesh);walls.push(doorMesh)}}
-const interactables=[];
-const fridge=new THREE.Mesh(new THREE.BoxGeometry(1.3,2.5,1.2),new THREE.MeshStandardMaterial({color:0xd8dee9,roughness:.3}));fridge.position.set(11*tile,1.25,1.3*tile);scene.add(fridge);interactables.push({mesh:fridge,type:'fridge'});
-const genCoords=[{x:1.5,z:1.5,n:'Bedroom Generator'},{x:1.5,z:9.5,n:'Living Room Generator'},{x:5.5,z:5.5,n:'Hallway Generator'},{x:11,z:10,n:'Basement Generator'}];
-const generators=[];
-genCoords.forEach(g=>{const mesh=new THREE.Mesh(new THREE.BoxGeometry(1.2,1,.9),new THREE.MeshStandardMaterial({color:0xb8332a,roughness:.5}));mesh.position.set(g.x*tile,.5,g.z*tile);const ind=new THREE.PointLight(0xff0000,1.2,5);ind.position.y=.8;mesh.add(ind);scene.add(mesh);const d={mesh,ind,active:false,n:g.n};generators.push(d);interactables.push({mesh,type:'generator',data:d})});
-if(doorMesh)interactables.push({mesh:doorMesh,type:'door'});
-const monster=new THREE.Group();
-const torso=new THREE.Mesh(new THREE.CylinderGeometry(.35,.42,1.8,12),new THREE.MeshStandardMaterial({color:0x08080a,roughness:1}));torso.position.y=1.1;
-const head=new THREE.Mesh(new THREE.SphereGeometry(.28,12,12),new THREE.MeshStandardMaterial({color:0x08080a,roughness:1}));head.position.y=2.25;
-const eyeGeo=new THREE.SphereGeometry(.04,8,8),eyeMat=new THREE.MeshBasicMaterial({color:0xff2222});
-const eyeL=new THREE.Mesh(eyeGeo,eyeMat);eyeL.position.set(-.09,2.28,.24);const eyeR=new THREE.Mesh(eyeGeo,eyeMat);eyeR.position.set(.09,2.28,.24);
-monster.add(torso,head,eyeL,eyeR);scene.add(monster);
-let isPlaying=false,gensActive=0,hasKey=false,hasBottle=false,doorUnlocked=false,swingTimer=0,yaw=0,pitch=0,statusTimeout;
-const keys={},overlay=document.getElementById('overlay'),titleEl=document.getElementById('title'),instEl=document.getElementById('instructions'),objText=document.getElementById('objText'),invText=document.getElementById('invText'),promptEl=document.getElementById('prompt'),statusMsg=document.getElementById('statusMsg');
-function showMessage(t){statusMsg.textContent=t;clearTimeout(statusTimeout);statusTimeout=setTimeout(()=>statusMsg.textContent='',3500)}
-function updateHUD(){objText.textContent=gensActive<4?'Restore power ('+gensActive+'/4 Generators)':(hasBottle?'Confront the intruder with the bottle!':'Grab the bottle from the kitchen fridge!');const items=['Flashlight'];if(hasKey)items.push('Basement Key');if(hasBottle)items.push('Empty Beer Bottle');invText.textContent=items.join(' • ')}
-overlay.addEventListener('click',()=>{if(!isPlaying)resetGame();overlay.style.display='none';if(document.body.requestPointerLock)document.body.requestPointerLock()});
-document.addEventListener('pointerlockchange',()=>{if(document.pointerLockElement!==document.body&&isPlaying){overlay.style.display='flex';titleEl.textContent='PAUSED';instEl.innerHTML='Click anywhere to resume'}});
-document.addEventListener('mousemove',e=>{if(document.pointerLockElement!==document.body)return;yaw-=e.movementX*.0024;pitch=Math.max(-Math.PI/2.2,Math.min(Math.PI/2.2,pitch-e.movementY*.0024));camera.rotation.y=yaw;camera.rotation.x=pitch});
-document.addEventListener('keydown',e=>{keys[e.code]=true;if(!isPlaying)return;if(e.code==='KeyF')flashlight.visible=!flashlight.visible;if(e.code==='KeyE')handleInteract()});
-document.addEventListener('keyup',e=>keys[e.code]=false);
-document.addEventListener('mousedown',e=>{if(!isPlaying||overlay.style.display!=='none'||e.button!==0||!hasBottle||swingTimer>0)return;swingTimer=.35;if(camera.position.distanceTo(monster.position)<2.6&&isLookingAtMonster())triggerEnding('win');else showMessage('You swung the empty bottle at the dark...')});
-function handleInteract(){const t=getHovered();if(!t)return;if(t.type==='fridge'){if(!hasKey&&!hasBottle){hasKey=true;hasBottle=true;heldBottle.visible=true;showMessage('Grabbed the Basement Key and an Empty Beer Bottle from the fridge.');updateHUD()}else showMessage('The fridge is empty now.')}else if(t.type==='door'&&!doorUnlocked){if(hasKey){doorUnlocked=true;scene.remove(doorMesh);const i=walls.indexOf(doorMesh);if(i>-1)walls.splice(i,1);showMessage('Unlocked the Basement Door.')}else showMessage('Locked. Check the kitchen fridge for the key.')}else if(t.type==='generator'&&!t.data.active){t.data.active=true;t.data.ind.color.setHex(0x00ff66);t.data.mesh.material.color.setHex(0x2a9d8f);gensActive++;showMessage(t.data.n+' started! ('+gensActive+'/4)');updateHUD();if(gensActive===4){ambientLight.intensity=1.4;showMessage('All 4 generators running! Lights are on—stop the intruder!')}}}
-function getHovered(){const d=new THREE.Vector3();camera.getWorldDirection(d);let c=null,m=3.2;for(const i of interactables){if(i.type==='door'&&doorUnlocked)continue;const dist=camera.position.distanceTo(i.mesh.position);if(dist<m&&d.dot(i.mesh.position.clone().sub(camera.position).normalize())>.75){m=dist;c=i}}return c}
-function isLookingAtMonster(){const d=new THREE.Vector3();camera.getWorldDirection(d);return d.dot(monster.position.clone().add(new THREE.Vector3(0,1.5,0)).sub(camera.position).normalize())>.62}
-function checkWall(x,z,r){for(const w of walls){const h=tile/2+r;if(x>w.position.x-h&&x<w.position.x+h&&z>w.position.z-h&&z<w.position.z+h)return true}return false}
-function resetGame(){gensActive=0;hasKey=false;hasBottle=false;doorUnlocked=false;heldBottle.visible=false;ambientLight.intensity=.35;if(!walls.includes(doorMesh)){scene.add(doorMesh);walls.push(doorMesh)}generators.forEach(g=>{g.active=false;g.ind.color.setHex(0xff0000);g.mesh.material.color.setHex(0xb8332a)});camera.position.set(5.5*tile,1.65,2*tile);yaw=Math.PI;pitch=0;camera.rotation.set(0,yaw,0);monster.position.set(2*tile,0,9.5*tile);updateHUD();isPlaying=true}
-function triggerEnding(o){isPlaying=false;if(document.exitPointerLock)document.exitPointerLock();overlay.style.display='flex';if(o==='win'){titleEl.textContent='WAIT... DAD?!';titleEl.style.color='#ffd166';instEl.innerHTML='You smash the empty beer bottle across the figure's head.
-The house lights flicker on—and he collapses onto the floor.
+const canvas=document.getElementById('c'),ctx=canvas.getContext('2d');
+function resize(){canvas.width=innerWidth;canvas.height=innerHeight}
+addEventListener('resize',resize);resize();
 
-It wasn't a monster. It was your dad, stumbling around in the dark after drinking.
-Stevie was never alone.
+const map=[
+"#############",
+"#G..#...#..F#",
+"#...#...#...#",
+"#.###.###...#",
+"#.......#...#",
+"#...#G......#",
+"#.###.#####D#",
+"#...#.....#.#",
+"#...#.....#.#",
+"#G........#G#",
+"#...#.....#.#",
+"#############"
+];
 
-[ CLICK TO PLAY AGAIN ]'}else{titleEl.textContent='HE CAUGHT YOU';titleEl.style.color='#e62e2e';instEl.innerHTML='You took your eyes off the shadow in the dark.
+let px=5.5,py=2.5,pa=Math.PI/2,flashlight=true,isPlaying=false;
+let gensActive=0,hasKey=false,hasBottle=false,doorOpen=false,swingTimer=0;
+let mx=2.5,my=9.5,statusTimeout;
+let gens=[],fridgePos={x:11.5,y:1.5},doorPos={x:11.5,y:6.5};
+const keys={};
 
-[ CLICK TO TRY AGAIN ]'}}
-window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
-const clock=new THREE.Clock();
-function animate(){requestAnimationFrame(animate);const delta=Math.min(clock.getDelta(),.1);if(isPlaying&&overlay.style.display==='none'){const speed=5.2delta,fwd=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw)),right=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw)),move=new THREE.Vector3();if(keys['KeyW']||keys['ArrowUp'])move.add(fwd);if(keys['KeyS']||keys['ArrowDown'])move.sub(fwd);if(keys['KeyD']||keys['ArrowRight'])move.add(right);if(keys['KeyA']||keys['ArrowLeft'])move.sub(right);if(move.length()>0){move.normalize().multiplyScalar(speed);if(!checkWall(camera.position.x+move.x,camera.position.z,.45))camera.position.x+=move.x;if(!checkWall(camera.position.x,camera.position.z+move.z,.45))camera.position.z+=move.z;camera.position.y=1.65+Math.sin(clock.elapsedTime9)*.05}if(swingTimer>0){swingTimer-=delta;heldBottle.rotation.x=.2-Math.sin((.35-swingTimer)*9)1.4}else heldBottle.rotation.x=.2;const h=getHovered();promptEl.textContent=h?(h.type==='fridge'?'[E] Open Kitchen Fridge':h.type==='door'?'[E] Unlock Basement Door':h.data.active?'Generator Running':'[E] Start Generator'):'';const toP=new THREE.Vector3(camera.position.x-monster.position.x,0,camera.position.z-monster.position.z),dist=toP.length();if(!isLookingAtMonster()){monster.lookAt(camera.position.x,0,camera.position.z);toP.normalize().multiplyScalar((2.6+gensActive.35)*delta);if(!checkWall(monster.position.x+toP.x,monster.position.z,.4))monster.position.x+=toP.x;if(!checkWall(monster.position.x,monster.position.z+toP.z,.4))monster.position.z+=toP.z}if(dist<1.15)triggerEnding('lose')}renderer.render(scene,camera)}
-animate();
+const overlay=document.getElementById('overlay'),titleEl=document.getElementById('title'),instEl=document.getElementById('instructions');
+const objText=document.getElementById('objText'),invText=document.getElementById('invText'),promptEl=document.getElementById('prompt'),statusMsg=document.getElementById('statusMsg');
+
+function showMsg(t){statusMsg.textContent=t;clearTimeout(statusTimeout);statusTimeout=setTimeout(()=>statusMsg.textContent='',3500)}
+function updateHUD(){
+  objText.textContent=gensActive<4?'Restore power ('+gensActive+'/4 Generators)':(hasBottle?'Confront the intruder with the bottle!':'Grab the bottle from the kitchen fridge!');
+  const inv=['Flashlight'];if(hasKey)inv.push('Basement Key');if(hasBottle)inv.push('Empty Beer Bottle');
+  invText.textContent=inv.join('  |  ');
+}
+
+function resetGame(){
+  px=5.5;py=2.5;pa=Math.PI/2;flashlight=true;
+  gensActive=0;hasKey=false;hasBottle=false;doorOpen=false;swingTimer=0;
+  mx=2.5;my=9.5;
+  gens=[
+    {x:1.5,y:1.5,on:false,name:'Bedroom Generator'},
+    {x:1.5,y:9.5,on:false,name:'Living Room Generator'},
+    {x:5.5,y:5.5,on:false,name:'Hallway Generator'},
+    {x:11.5,y:9.5,on:false,name:'Basement Generator'}
+  ];
+  updateHUD();isPlaying=true;
+}
+
+overlay.onclick=()=>{
+  if(!isPlaying)resetGame();
+  overlay.style.display='none';
+  if(canvas.requestPointerLock)canvas.requestPointerLock();
+};
+
+document.addEventListener('pointerlockchange',()=>{
+  if(document.pointerLockElement!==canvas&&isPlaying){
+    overlay.style.display='flex';titleEl.textContent='PAUSED';instEl.textContent='Click anywhere to resume';
+  }
+});
+
+addEventListener('mousemove',e=>{if(document.pointerLockElement===canvas)pa+=e.movementX*0.0025});
+addEventListener('keydown',e=>{
+  keys[e.code]=true;
+  if(!isPlaying)return;
+  if(e.code==='KeyF')flashlight=!flashlight;
+  if(e.code==='KeyE')interact();
+});
+addEventListener('keyup',e=>keys[e.code]=false);
+
+addEventListener('mousedown',e=>{
+  if(!isPlaying||overlay.style.display!=='none'||e.button!==0||!hasBottle||swingTimer>0)return;
+  swingTimer=0.35;
+  const dist=Math.hypot(mx-px,my-py);
+  if(dist<1.8&&isLookingAtMonster())endGame('win');
+  else showMsg('You swung the empty bottle at the dark...');
+});
+
+function isSolid(x,y){
+  const gx=Math.floor(x),gy=Math.floor(y);
+  if(gy<0||gy>=map.length||gx<0||gx>=map[0].length)return true;
+  const c=map[gy][gx];
+  if(c==='#')return true;
+  if(c==='D'&&!doorOpen)return true;
+  return false;
+}
+
+function getHovered(){
+  const dx=Math.cos(pa),dy=Math.sin(pa);
+  if(Math.hypot(fridgePos.x-px,fridgePos.y-py)<1.7&&((fridgePos.x-px)*dx+(fridgePos.y-py)*dy)>0.6)return{type:'fridge'};
+  if(!doorOpen&&Math.hypot(doorPos.x-px,doorPos.y-py)<1.7&&((doorPos.x-px)*dx+(doorPos.y-py)*dy)>0.6)return{type:'door'};
+  for(const g of gens){
+    if(Math.hypot(g.x-px,g.y-py)<1.7&&((g.x-px)*dx+(g.y-py)*dy)>0.6)return{type:'gen',data:g};
+  }
+  return null;
+}
+
+function interact(){
+  const h=getHovered();if(!h)return;
+  if(h.type==='fridge'){
+    if(!hasKey){hasKey=true;hasBottle=true;showMsg('Grabbed the Basement Key and an Empty Beer Bottle from the fridge.');updateHUD()}
+    else showMsg('The fridge is empty now.');
+  }else if(h.type==='door'){
+    if(hasKey){doorOpen=true;showMsg('Unlocked the Basement Door.')}
+    else showMsg('Locked. Check the kitchen fridge for the key.');
+  }else if(h.type==='gen'&&!h.data.on){
+    h.data.on=true;gensActive++;
+    showMsg(h.data.name+' started! ('+gensActive+'/4)');updateHUD();
+    if(gensActive===4)showMsg('All 4 generators running! Lights are on—stop the intruder!');
+  }
+}
+
+function isLookingAtMonster(){
+  const dist=Math.hypot(mx-px,my-py);
+  const angleToM=Math.atan2(my-py,mx-px);
+  let diff=angleToM-pa;
+  while(diff>Math.PI)diff-=Math.PI*2;
+  while(diff<-Math.PI)diff+=Math.PI*2;
+  if(Math.abs(diff)>0.65)return false;
+  const steps=Math.ceil(dist*8);
+  for(let i=1;i<steps;i++){
+    const t=i/steps;
+    if(isSolid(px+(mx-px)*t,py+(my-py)*t))return false;
+  }
+  return true;
+}
+
+function endGame(res){
+  isPlaying=false;
+  if(document.exitPointerLock)document.exitPointerLock();
+  overlay.style.display='flex';
+  if(res==='win'){
+    titleEl.textContent='WAIT... DAD?!';titleEl.style.color='#ffd166';
+    instEl.textContent="You smash the empty beer bottle across the figure's head.\nThe house lights flicker on—and he collapses onto the floor.\n\nIt wasn't a monster. It was your dad, stumbling around in the dark after drinking.\nStevie was never alone.\n\n[ CLICK TO PLAY AGAIN ]";
+  }else{
+    titleEl.textContent='HE CAUGHT YOU';titleEl.style.color='#e62e2e';
+    instEl.textContent='You took your eyes off the shadow in the dark.\n\n[ CLICK TO TRY AGAIN ]';
+  }
+}
+
+let lastTime=performance.now();
+function loop(now){
+  requestAnimationFrame(loop);
+  const dt=Math.min((now-lastTime)/1000,0.1);lastTime=now;
+  const w=canvas.width,h=canvas.height;
+
+  if(isPlaying&&overlay.style.display==='none'){
+    const spd=3.2*dt,cos=Math.cos(pa),sin=Math.sin(pa);
+    let vx=0,vy=0;
+    if(keys['KeyW']||keys['ArrowUp']){vx+=cos*spd;vy+=sin*spd}
+    if(keys['KeyS']||keys['ArrowDown']){vx-=cos*spd;vy-=sin*spd}
+    if(keys['KeyD']||keys['ArrowRight']){vx-=sin*spd;vy+=cos*spd}
+    if(keys['KeyA']||keys['ArrowLeft']){vx+=sin*spd;vy-=cos*spd}
+    if(!isSolid(px+vx,py))px+=vx;
+    if(!isSolid(px,py+vy))py+=vy;
+
+    if(swingTimer>0)swingTimer=Math.max(0,swingTimer-dt);
+
+    const hov=getHovered();
+    promptEl.textContent=hov?(hov.type==='fridge'?'[E] Open Kitchen Fridge':hov.type==='door'?'[E] Unlock Basement Door':hov.data.on?'Generator Running':'[E] Start Generator'):'';
+
+    const distToM=Math.hypot(mx-px,my-py);
+    if(!isLookingAtMonster()){
+      const mSpd=(1.3+gensActive*0.2)*dt;
+      const ang=Math.atan2(py-my,px-mx);
+      const mvx=Math.cos(ang)*mSpd,mvy=Math.sin(ang)*mSpd;
+      if(!isSolid(mx+mvx,my))mx+=mvx;
+      if(!isSolid(mx,my+mvy))my+=mvy;
+    }
+    if(distToM<0.65)endGame('lose');
+  }
+
+  // Render 3D View
+  const lightsOn=gensActive===4;
+  ctx.fillStyle=lightsOn?'#2b2623':'#060608';ctx.fillRect(0,0,w,h/2);
+  ctx.fillStyle=lightsOn?'#3d2e24':'#0c0907';ctx.fillRect(0,h/2,w,h/2);
+
+  const fov=Math.PI/3,rays=Math.floor(w/3),zBuf=new Array(rays);
+  for(let i=0;i<rays;i++){
+    const rayAng=(pa-fov/2)+(i/rays)*fov;
+    const rdx=Math.cos(rayAng),rdy=Math.sin(rayAng);
+    let dist=0,hit='';
+    while(dist<18){
+      dist+=0.04;
+      const tx=px+rdx*dist,ty=py+rdy*dist;
+      const gx=Math.floor(tx),gy=Math.floor(ty);
+      if(gy<0||gy>=map.length||gx<0||gx>=map[0].length){hit='#';break}
+      const cell=map[gy][gx];
+      if(cell==='#'||(cell==='D'&&!doorOpen)){hit=cell;break}
+    }
+    const corrDist=dist*Math.cos(rayAng-pa);
+    zBuf[i]=corrDist;
+    const wallH=h/corrDist;
+    const centerGlow=flashlight?Math.max(0,1-Math.abs(i-rays/2)/(rays*0.38)):0;
+    let bright=lightsOn?Math.max(0.25,1-corrDist/14):Math.max(0.03,(1-corrDist/9)*(0.15+centerGlow*0.85));
+    if(hit==='D')ctx.fillStyle=`rgb(${Math.floor(130*bright)},${Math.floor(65*bright)},${Math.floor(30*bright)})`;
+    else ctx.fillStyle=`rgb(${Math.floor(110*bright)},${Math.floor(105*bright)},${Math.floor(100*bright)})`;
+    ctx.fillRect(i*3,(h-wallH)/2,4,wallH);
+  }
+
+  // Sprites (Fridge, Generators, Monster)
+  const sprites=[
+    {x:fridgePos.x,y:fridgePos.y,type:'fridge'},
+Use code with caution.
+...gens.map(g=>({x:g.x,y:g.y,type:'gen',on:g.on})),
+{x:mx,y:my,type:'monster'}
+];
+sprites.sort((a,b)=>Math.hypot(b.x-px,b.y-py)-Math.hypot(a.x-px,a.y-py));
+for(const s of sprites){
+const dx=s.x-px,dy=s.y-py,dist=Math.hypot(dx,dy);
+let ang=Math.atan2(dy,dx)-pa;
+while(ang>Math.PI)ang-=Math.PI2;
+while(ang<-Math.PI)ang+=Math.PI2;
+if(Math.abs(ang)<fov0.7&&dist>0.3){
+const sx=(0.5+ang/fov)w;
+const rayIdx=Math.floor(sx/3);
+if(rayIdx>=0&&rayIdx<rays&&zBuf[rayIdx]>dist){
+const sh=h/dist;
+if(s.type==='fridge'){
+ctx.fillStyle=lightsOn?'#d8dee9':'#5c6470';
+ctx.fillRect(sx-sh0.22,(h-sh0.8)/2+sh0.1,sh0.44,sh0.8);
+}else if(s.type==='gen'){
+ctx.fillStyle=s.on?'#2a9d8f':'#8a241e';
+ctx.fillRect(sx-sh0.2,h/2+sh0.1,sh0.4,sh0.35);
+ctx.fillStyle=s.on?'#00ff66':'#ff2222';
+ctx.fillRect(sx-sh0.05,h/2+sh0.05,sh0.1,sh0.08);
+}else if(s.type==='monster'){
+ctx.fillStyle='#050507';
+ctx.fillRect(sx-sh0.16,(h-sh0.75)/2+sh0.12,sh0.32,sh0.75);
+ctx.fillStyle='#ff1a1a';
+ctx.fillRect(sx-sh0.07,(h-sh0.75)/2+sh0.22,sh0.04,sh0.04);
+ctx.fillRect(sx+sh0.03,(h-sh0.75)/2+sh0.22,sh0.04,sh0.04);
+}
+}
+}
+}
+// Held Beer Bottle on Screen
+if(hasBottle){
+const swingOffset=swingTimer>0?Math.sin((0.35-swingTimer)9)140:0;ctx.save();
+ctx.translate(w0.78-swingOffset,h0.82-swingOffset0.5);
+ctx.rotate(-0.25-swingOffset0.008);
+ctx.fillStyle='#4a2c18';
+ctx.fillRect(-22,0,44,130);
+ctx.fillRect(-10,-55,20,55);
+ctx.fillStyle='#ffd166';
+ctx.fillRect(-20,40,40,35);
+ctx.restore();
+}
+}
+requestAnimationFrame(loop);
